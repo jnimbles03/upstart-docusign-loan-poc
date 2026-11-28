@@ -2,6 +2,7 @@
 // generation), Workspaces, and multi-envelope eSign emission. In production
 // these map to the DocuSign eSignature API + Workflow Builder API.
 
+import { randomInt } from "node:crypto";
 import { templateById, templatesForLoanType } from "@/lib/config/templates";
 import { uid } from "@/lib/store";
 import type {
@@ -35,7 +36,7 @@ export async function prepareDocuments(
       name: t.name,
       templateId: t.templateId,
       format: "pdf" as const,
-      sizeBytes: Math.floor(40000 + Math.random() * 120000),
+      sizeBytes: randomInt(40000, 160000),
       generatedAt: new Date().toISOString(),
       preview,
     };

@@ -4,6 +4,7 @@
 // action notice. Real implementation would POST to Upstart's secure endpoint
 // with the lender's API key and credit-policy/return-curve config.
 
+import { randomInt } from "node:crypto";
 import {
   LENDER_POLICY,
   LENDER_POLICY_VERSION,
@@ -22,7 +23,7 @@ function modelRiskScore(b: BorrowerInput): number {
   if (b.annualIncome > 80000) risk -= 10;
   if (b.annualIncome < 25000) risk += 12;
   // jitter so repeated runs vary slightly (mimics model nondeterminism)
-  risk += (Math.random() - 0.5) * 6;
+  risk += (randomInt(0, 6001) - 3000) / 1000;
   return Math.max(2, Math.min(98, Math.round(risk)));
 }
 
