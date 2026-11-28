@@ -3,6 +3,7 @@
 // NOTE: stored on globalThis because Next.js dev mode compiles each route with its
 // own module graph — a plain module-level Map would not be shared across routes.
 
+import { randomBytes } from "node:crypto";
 import type { LoanCase } from "@/lib/types";
 
 const globalStore = globalThis as typeof globalThis & {
@@ -27,8 +28,8 @@ export function listCases(): LoanCase[] {
   );
 }
 
+// IDs are bearer credentials for case lookup/accept/sign, so they must come from
+// a CSPRNG (never Math.random) and carry no timestamp or other guessable parts.
 export function uid(prefix: string): string {
-  return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now()
-    .toString(36)
-    .slice(-4)}`;
+  return `${prefix}_${randomBytes(16).toString("base64url")}`;
 }
