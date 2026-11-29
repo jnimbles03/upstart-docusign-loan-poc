@@ -2,7 +2,7 @@
 // return the new case (with decision or decline/manual_review outcome).
 
 import { runDecision, newCase } from "@/lib/services/orchestrator";
-import { saveCase } from "@/lib/store";
+import { reserveApplicant, saveCase } from "@/lib/store";
 import type { BorrowerInput, LoanType } from "@/lib/types";
 import { NextResponse } from "next/server";
 
@@ -60,6 +60,18 @@ export async function POST(req: Request) {
     vin: body.vin ? String(body.vin).toUpperCase() : undefined,
   };
 
+  if (!borrower.email) {
+    return NextResponse.json({ error: "Missing field: email" }, { status: 400 });
+  }
+  for (const k of ["annualIncome", "requestedAmount"] as const) {
+    if (!Number.isFinite(borrower[k]) || borrower[k] <= 0) {
+      return NextResponse.json(
+        { error: `${k} must be a positive number.` },
+        { status: 400 },
+      );
+    }
+  }
+
   if (borrower.loanType === "auto") {
     if (!borrower.vehicleMake || !borrower.vehicleModel || !borrower.vehicleYear) {
       return NextResponse.json(
@@ -69,9 +81,25 @@ export async function POST(req: Request) {
     }
   }
 
-  let c = newCase(borrower);
-  c = await runDecision(c);
-  saveCase(c);
+  const reservation = reserveApplicant(borrower.email);
+  if (!reservation.ok) {
+    return NextResponse.json(
+      {
+        error:
+          reservation.reason === "manual_review_pending"
+            ? "An earlier application for this email is awaiting manual review."
+            : "An application for this email is already being processed.",
+      },
+      { status: 409 },
+    );
+  }
 
-  return NextResponse.json(c, { status: 201 });
+  try {
+    let c = newCase(borrower);
+    c = await runDecision(c);
+    saveCase(c);
+    return NextResponse.json(c, { status: 201 });
+  } finally {
+    reservation.release();
+  }
 }

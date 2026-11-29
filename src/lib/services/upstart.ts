@@ -12,8 +12,13 @@ import {
 import type { BorrowerInput, UpstartDecision } from "@/lib/types";
 import { uid } from "@/lib/store";
 
-// Deterministic-ish pseudo "AI risk score" so the POC feels realistic but is
-// bounded. 0 = lowest risk, 100 = highest.
+const MANUAL_REVIEW_MIN_RISK = 72;
+const DECLINE_MIN_RISK = 82;
+
+// Deterministic pseudo "AI risk score" so the POC feels realistic but is
+// bounded. 0 = lowest risk, 100 = highest. The decision bands are applied to
+// this score directly, so it must not include any random adjustment — the same
+// application always lands in the same band.
 function modelRiskScore(b: BorrowerInput): number {
   const incomeRatio = b.requestedAmount / Math.max(b.annualIncome, 1);
   let risk = 30;
@@ -21,8 +26,6 @@ function modelRiskScore(b: BorrowerInput): number {
   if (b.loanType === "auto") risk -= 6; // secured => lower
   if (b.annualIncome > 80000) risk -= 10;
   if (b.annualIncome < 25000) risk += 12;
-  // jitter so repeated runs vary slightly (mimics model nondeterminism)
-  risk += (Math.random() - 0.5) * 6;
   return Math.max(2, Math.min(98, Math.round(risk)));
 }
 
@@ -73,7 +76,7 @@ export async function getCreditDecision(
   const risk = modelRiskScore(borrower);
 
   // Policy gate 1: income floor
-  if (borrower.annualIncome < LENDER_POLICY.minAnnualIncome) {
+  if (!(borrower.annualIncome >= LENDER_POLICY.minAnnualIncome)) {
     return {
       applicationId,
       status: "declined",
@@ -92,7 +95,7 @@ export async function getCreditDecision(
 
   // Policy gate 2: amount/income ratio
   const ratio = borrower.requestedAmount / borrower.annualIncome;
-  if (ratio > LENDER_POLICY.maxAmountToIncomeRatio) {
+  if (!(ratio <= LENDER_POLICY.maxAmountToIncomeRatio)) {
     return {
       applicationId,
       status: "declined",
@@ -111,8 +114,29 @@ export async function getCreditDecision(
     };
   }
 
-  // Manual review band: borderline risk
-  if (risk >= 72 && risk < 82) {
+  // Decline band: too risky
+  if (risk >= DECLINE_MIN_RISK) {
+    return {
+      applicationId,
+      status: "declined",
+      modelVersion: UPSTART_MODEL_VERSION,
+      policyVersion: LENDER_POLICY_VERSION,
+      decisionedAt,
+      riskScore: risk,
+      reasons: [
+        "Modeled loss rate exceeds lender return curve.",
+        "Insufficient credit history per model.",
+      ],
+      adverseActionNotice: buildAdverseActionNotice(borrower, [
+        "Modeled loss rate exceeds lender return curve.",
+        "Insufficient credit history per model.",
+      ]),
+    };
+  }
+
+  // Manual review band: borderline risk. Anything that is not clearly below
+  // the band (including a non-finite score) goes to a human, never to approval.
+  if (!(Number.isFinite(risk) && risk < MANUAL_REVIEW_MIN_RISK)) {
     return {
       applicationId,
       status: "manual_review",
@@ -121,26 +145,6 @@ export async function getCreditDecision(
       policyVersion: LENDER_POLICY_VERSION,
       decisionedAt,
       reasons: ["Borderline risk score — routed to manual underwriting."],
-    };
-  }
-
-  // Decline band: too risky
-  if (risk >= 82) {
-    return {
-      applicationId,
-      status: "declined",
-      modelVersion: UPSTART_MODEL_VERSION,
-      policyVersion: LENDER_POLICY_VERSION,
-      decisionedAt,
-      riskScore: risk,
-      reasons: [
-        "Modeled loss rate exceeds lender return curve.",
-        "Insufficient credit history per model.",
-      ],
-      adverseActionNotice: buildAdverseActionNotice(borrower, [
-        "Modeled loss rate exceeds lender return curve.",
-        "Insufficient credit history per model.",
-      ]),
     };
   }
 
