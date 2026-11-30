@@ -868,7 +868,6 @@ function AiBrainPanel({ form }: { form: FormState }) {
       Math.round(
         30 +
           ratio * 60 -
-          (form.loanType === "auto" ? 6 : 0) -
           (income > 80000 ? 10 : 0) +
           (income < 25000 ? 12 : 0),
       ),
