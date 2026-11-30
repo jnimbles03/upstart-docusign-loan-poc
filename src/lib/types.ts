@@ -79,10 +79,16 @@ export type DocuSignWorkspace = {
   documents: PreparedDocument[];
 };
 
+export type SignerRole = "Borrower" | "Lender";
+
+export type SignerStatus = "sent" | "completed";
+
 export type EnvelopeSigner = {
   name: string;
   email: string;
-  role: string;
+  role: SignerRole;
+  status: SignerStatus;
+  signedAt?: string;
 };
 
 export type EnvelopeStatus = "sent" | "delivered" | "completed" | "declined";

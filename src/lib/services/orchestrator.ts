@@ -7,10 +7,10 @@
 // Step 5: Multi-envelope eSign emission to close the loan
 
 import {
-  completeEnvelope,
   createEnvelopes,
   createWorkspace,
   prepareDocuments,
+  recordSignature,
 } from "@/lib/services/docusign";
 import { getCreditDecision } from "@/lib/services/upstart";
 import { uid } from "@/lib/store";
@@ -18,6 +18,7 @@ import type {
   BorrowerInput,
   Envelope,
   LoanCase,
+  SignerRole,
   WorkflowStep,
 } from "@/lib/types";
 
@@ -176,27 +177,35 @@ export async function runClose(c: LoanCase): Promise<LoanCase> {
   return c;
 }
 
-export async function signOneEnvelope(
+export type SignOneEnvelopeResult =
+  | { ok: true; case: LoanCase }
+  | { ok: false; reason: "no_envelope" | "not_open" | "not_a_signer" | "out_of_order" };
+
+export function signOneEnvelope(
   c: LoanCase,
   envelopeId: string,
-): Promise<LoanCase> {
-  const envelopes: Envelope[] = [];
-  for (const e of c.envelopes) {
-    if (e.envelopeId === envelopeId && e.status === "sent") {
-      envelopes.push(await completeEnvelope(e));
-    } else {
-      envelopes.push(e);
-    }
-  }
+  role: SignerRole,
+): SignOneEnvelopeResult {
+  const target = c.envelopes.find((e) => e.envelopeId === envelopeId);
+  if (!target) return { ok: false, reason: "no_envelope" };
+  const signed = recordSignature(target, role);
+  if (!signed.ok) return signed;
+
+  const envelopes: Envelope[] = c.envelopes.map((e) =>
+    e === target ? signed.envelope : e,
+  );
   const allDone = envelopes.length > 0 && envelopes.every((e) => e.status === "completed");
   return {
-    ...c,
-    envelopes,
-    steps: mark(
-      c.steps,
-      "esign",
-      allDone ? "complete" : "running",
-      `${envelopes.filter((e) => e.status === "completed").length}/${envelopes.length} envelopes completed.`,
-    ),
+    ok: true,
+    case: {
+      ...c,
+      envelopes,
+      steps: mark(
+        c.steps,
+        "esign",
+        allDone ? "complete" : "running",
+        `${envelopes.filter((e) => e.status === "completed").length}/${envelopes.length} envelopes completed.`,
+      ),
+    },
   };
 }

@@ -22,7 +22,13 @@ type Doc = {
   preview: string;
 };
 
-type EnvSigner = { name: string; email: string; role: string };
+type EnvSigner = {
+  name: string;
+  email: string;
+  role: string;
+  status?: "sent" | "completed";
+  signedAt?: string;
+};
 type Envelope = {
   envelopeId: string;
   name: string;
@@ -137,7 +143,9 @@ export default function SignPage({
   const d = c?.decision ?? null;
   const b = c?.borrower ?? null;
   const borrowerName = b ? `${b.firstName} ${b.lastName}` : "";
-  const alreadyCompleted = env?.status === "completed";
+  const borrowerSlot = env?.signers.find((s) => s.role === "Borrower");
+  const lenderSlot = env?.signers.find((s) => s.role === "Lender");
+  const alreadyCompleted = borrowerSlot?.status === "completed";
   const today = new Date().toLocaleDateString("en-US", {
     day: "2-digit",
     month: "short",
@@ -510,7 +518,11 @@ export default function SignPage({
                   <div className="mt-3 rounded-sm border border-dashed border-gray-300 bg-gray-50 px-3 py-2">
                     <p className="text-sm text-ds-grayText">Springfield Community Bank</p>
                     <p className="text-[10px] text-ds-grayText">
-                      Routed after borrower completion
+                      {lenderSlot?.status === "completed"
+                        ? "Countersigned"
+                        : alreadyCompleted
+                          ? "Awaiting lender countersignature"
+                          : "Routed after borrower completion"}
                     </p>
                   </div>
                 </div>
@@ -540,7 +552,7 @@ export default function SignPage({
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6">
                 <path d="M20 6 9 17l-5-5" />
               </svg>
-              Completed{env.completedAt ? ` · ${new Date(env.completedAt).toLocaleString()}` : ""}
+              Signed{borrowerSlot?.signedAt ? ` · ${new Date(borrowerSlot.signedAt).toLocaleString()}` : ""}
             </span>
           )}
           <div className="flex items-center gap-3 text-xs text-ds-grayText">
@@ -759,7 +771,8 @@ function FocusedSigningView({
   const [finished, setFinished] = useState(false);
   const [styleIdx, setStyleIdx] = useState(0);
 
-  const alreadyCompleted = env.status === "completed";
+  const alreadyCompleted =
+    env.signers.find((s) => s.role === "Borrower")?.status === "completed";
   const borrowerName = `${borrower.firstName} ${borrower.lastName}`;
   const initials = `${borrower.firstName[0] ?? ""}${borrower.lastName[0] ?? ""}`;
   const sig = SIG_STYLES[styleIdx];
