@@ -20,7 +20,8 @@
 - `src/lib/types.ts` — domain types (BorrowerInput, UpstartDecision, Envelope, LoanCase, …)
 - `src/lib/config/lender.ts` — lender credit policy, pricing caps, model/policy versions
 - `src/lib/config/templates.ts` — DocuSign template catalog (personal vs auto); 2 actions per loan: 1 eSign doc + 1 clickwrap disclosure (clickwrap must be accepted before signing — enforced in UI, API 409, and sign route)
-- `src/lib/services/upstart.ts` — mock Upstart Credit Decision client
+- `src/lib/services/upstart.ts` — mock Upstart Credit Decision client (secured score discount + auto APR cap only with `VerifiedCollateral`)
+- `src/lib/services/collateral.ts` — vehicle collateral verification; returns `null` (no authoritative source in the POC), so auto applications price as unsecured
 - `src/lib/services/docusign.ts` — mock DocuSign doc prep / workspace / envelopes
 - `src/lib/services/orchestrator.ts` — ties the steps together
 - `src/lib/store.ts` — in-memory case store (on globalThis so Next dev route bundles share it) + uid()
@@ -38,6 +39,7 @@
 
 ## Replacing mocks with real APIs
 - Upstart: implement `getCreditDecision` in `src/lib/services/upstart.ts` to POST to Upstart's secure endpoint with the lender's API key, credit-policy, and return-curve config.
+- Collateral: implement `verifyVehicleCollateral` in `src/lib/services/collateral.ts` against an authoritative VIN decode + title/registration source; never build `VerifiedCollateral` from application fields.
 - DocuSign: implement `prepareDocuments`, `createWorkspace`, `createEnvelopes` in `src/lib/services/docusign.ts` against the eSignature + Workflow Builder APIs.
 
 ## Notes

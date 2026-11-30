@@ -9,16 +9,20 @@ import {
   LENDER_POLICY_VERSION,
   UPSTART_MODEL_VERSION,
 } from "@/lib/config/lender";
-import type { BorrowerInput, UpstartDecision } from "@/lib/types";
+import type {
+  BorrowerInput,
+  UpstartDecision,
+  VerifiedCollateral,
+} from "@/lib/types";
 import { uid } from "@/lib/store";
 
 // Deterministic-ish pseudo "AI risk score" so the POC feels realistic but is
 // bounded. 0 = lowest risk, 100 = highest.
-function modelRiskScore(b: BorrowerInput): number {
+function modelRiskScore(b: BorrowerInput, secured: boolean): number {
   const incomeRatio = b.requestedAmount / Math.max(b.annualIncome, 1);
   let risk = 30;
   risk += incomeRatio * 60; // higher ask/income => riskier
-  if (b.loanType === "auto") risk -= 6; // secured => lower
+  if (secured) risk -= 6;
   if (b.annualIncome > 80000) risk -= 10;
   if (b.annualIncome < 25000) risk += 12;
   // jitter so repeated runs vary slightly (mimics model nondeterminism)
@@ -62,15 +66,20 @@ function monthlyPayment(principal: number, apr: number, months: number): number 
   return (principal * r) / (1 - Math.pow(1 + r, -months));
 }
 
+// Secured treatment (score discount + auto APR cap) requires collateral from
+// the collateral service; the applicant's loanType and vehicle fields alone
+// are priced as unsecured.
 export async function getCreditDecision(
   borrower: BorrowerInput,
+  collateral: VerifiedCollateral | null,
 ): Promise<UpstartDecision> {
   // simulate API latency
   await new Promise((res) => setTimeout(res, 900));
 
   const applicationId = uid("upstart_app");
   const decisionedAt = new Date().toISOString();
-  const risk = modelRiskScore(borrower);
+  const secured = borrower.loanType === "auto" && collateral !== null;
+  const risk = modelRiskScore(borrower, secured);
 
   // Policy gate 1: income floor
   if (borrower.annualIncome < LENDER_POLICY.minAnnualIncome) {
@@ -145,7 +154,7 @@ export async function getCreditDecision(
   }
 
   // Approved — price the loan off the risk score and policy caps.
-  const cap = LENDER_POLICY.aprCaps[borrower.loanType];
+  const cap = LENDER_POLICY.aprCaps[secured ? "auto" : "personal"];
   // base APR rises with risk, scaled to sit under the cap
   const base = 0.0599;
   const apr = Math.min(cap, base + (risk / 100) * (cap - base) + 0.02);

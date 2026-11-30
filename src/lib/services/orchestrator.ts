@@ -6,6 +6,7 @@
 // Step 4: DocuSign Workspace creation
 // Step 5: Multi-envelope eSign emission to close the loan
 
+import { verifyVehicleCollateral } from "@/lib/services/collateral";
 import {
   completeEnvelope,
   createEnvelopes,
@@ -81,7 +82,8 @@ export async function runDecision(c: LoanCase): Promise<LoanCase> {
   };
   c = { ...c, steps: mark(c.steps, "decision", "running") };
 
-  const decision = await getCreditDecision(c.borrower);
+  const collateral = await verifyVehicleCollateral(c.borrower);
+  const decision = await getCreditDecision(c.borrower, collateral);
   c.decision = decision;
 
   if (decision.status === "approved") {

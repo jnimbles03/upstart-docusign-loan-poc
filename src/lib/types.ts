@@ -28,6 +28,18 @@ export type BorrowerInput = {
   vin?: string;
 };
 
+// Vehicle collateral confirmed against an authoritative title/registration
+// source. Must only be produced by the collateral service, never from
+// applicant-supplied fields.
+export type VerifiedCollateral = {
+  vin: string;
+  modelYear: number;
+  make: string;
+  model: string;
+  source: string;
+  verifiedAt: string;
+};
+
 export type UpstartDecisionStatus = "approved" | "declined" | "manual_review";
 
 export type UpstartDecision = {
