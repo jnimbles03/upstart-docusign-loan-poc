@@ -40,7 +40,13 @@ type Workspace = {
   documents: Doc[];
 };
 
-type EnvSigner = { name: string; email: string; role: string };
+type EnvSigner = {
+  name: string;
+  email: string;
+  role: string;
+  status?: "sent" | "completed";
+  signedAt?: string;
+};
 type Envelope = {
   envelopeId: string;
   name: string;
@@ -414,10 +420,13 @@ export default function BorrowerStatusPage({
   /* --------------------------------------------------- workspace view */
 
   const ws = c.workspace;
+  const borrowerSigned = (e: Envelope) =>
+    e.signers.some((s) => s.role === "Borrower" && s.status === "completed");
   const completedEnvs = c.envelopes.filter((e) => e.status === "completed").length;
   const totalEnvs = c.envelopes.length;
-  const openTasks = totalEnvs - completedEnvs;
+  const openTasks = c.envelopes.filter((e) => !borrowerSigned(e)).length;
   const allDone = totalEnvs > 0 && completedEnvs === totalEnvs;
+  const awaitingLender = totalEnvs > 0 && openTasks === 0 && !allDone;
   const clickwrapPending = c.envelopes.some(
     (e) => e.method === "clickwrap" && e.status === "sent",
   );
@@ -614,8 +623,10 @@ export default function BorrowerStatusPage({
                   <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-ds-grayText">
                     Springfield Community Bank prepared your loan package.{" "}
                     {openTasks > 0
-                      ? `${completedEnvs} of ${totalEnvs} documents signed — ${openTasks} still waiting on you.`
-                      : "Everything is signed — your loan is complete."}
+                      ? `${totalEnvs - openTasks} of ${totalEnvs} documents signed — ${openTasks} still waiting on you.`
+                      : awaitingLender
+                        ? "You've signed everything — waiting on Springfield Community Bank's countersignature."
+                        : "Everything is signed — your loan is complete."}
                   </p>
                   <div className="mt-4 flex items-center gap-3">
                     <p className="shrink-0 text-xs font-semibold text-ds-grayText">
@@ -646,7 +657,7 @@ export default function BorrowerStatusPage({
                   <Stat label="Open tasks" value={String(openTasks)} sub={openTasks === 0 ? "All caught up" : "Waiting on you"} accent={openTasks > 0 ? "text-ds-ink" : "text-ds-green"} />
                   <Stat label="Loan" value={money0(d?.approvedAmount)} sub={b.loanType === "auto" ? "Auto · secured" : "Personal · unsecured"} accent="text-ds-purple" />
                   <Stat label="Docs signed" value={`${completedEnvs}/${totalEnvs}`} sub="Offer accepted" />
-                  <Stat label="Next step" value={allDone ? "Funding" : "Sign"} sub={allDone ? "Loan complete" : `${openTasks} to go`} accent={allDone ? "text-ds-green" : "text-amber-500"} />
+                  <Stat label="Next step" value={allDone ? "Funding" : awaitingLender ? "Countersign" : "Sign"} sub={allDone ? "Loan complete" : awaitingLender ? "Lender signature pending" : `${openTasks} to go`} accent={allDone ? "text-ds-green" : "text-amber-500"} />
                 </div>
 
                 {/* recent activity list */}
@@ -721,7 +732,8 @@ export default function BorrowerStatusPage({
                   {c.envelopes
                     .filter((e) => e.method !== "clickwrap")
                     .map((env) => {
-                      const done = env.status === "completed";
+                      const done = borrowerSigned(env);
+                      const countersigned = env.status === "completed";
                       const locked = !done && clickwrapPending;
                       return (
                         <TaskRow
@@ -731,7 +743,9 @@ export default function BorrowerStatusPage({
                           title={done ? env.name : `Sign ${env.name.charAt(0).toLowerCase()}${env.name.slice(1)}`}
                           sub={
                             done
-                              ? `Signed ${env.completedAt ? timeOf(env.completedAt) : ""}`
+                              ? countersigned
+                                ? `Signed ${env.completedAt ? timeOf(env.completedAt) : ""}`
+                                : "Signed — awaiting lender countersignature"
                               : locked
                                 ? "Accept the E-Consent Agreement first"
                                 : "Signature required"

@@ -8,7 +8,9 @@ import type {
   BorrowerInput,
   DocuSignWorkspace,
   Envelope,
+  EnvelopeSigner,
   PreparedDocument,
+  SignerRole,
   UpstartDecision,
 } from "@/lib/types";
 
@@ -97,15 +99,17 @@ export async function createEnvelopes(
 ): Promise<Envelope[]> {
   await new Promise((res) => setTimeout(res, 800));
 
-  const borrowerSigner = {
+  const borrowerSigner: EnvelopeSigner = {
     name: `${borrower.firstName} ${borrower.lastName}`,
     email: borrower.email,
     role: "Borrower",
+    status: "sent",
   };
-  const lenderSigner = {
+  const lenderSigner: EnvelopeSigner = {
     name: "Springfield Community Bank",
     email: "lending@springfieldbank.example",
     role: "Lender",
+    status: "sent",
   };
 
   return workspace.documents.map((doc, idx) => {
@@ -113,7 +117,9 @@ export async function createEnvelopes(
     // click-to-agree disclosures only need the borrower's click; signature
     // documents route to borrower + lender countersignature
     const signers =
-      method === "clickwrap" ? [borrowerSigner] : [borrowerSigner, lenderSigner];
+      method === "clickwrap"
+        ? [{ ...borrowerSigner }]
+        : [{ ...borrowerSigner }, { ...lenderSigner }];
     return {
       envelopeId: uid("env"),
       name: doc.name,
@@ -127,12 +133,35 @@ export async function createEnvelopes(
   });
 }
 
-// --- eSign simulation: mark an envelope completed ---
-export async function completeEnvelope(env: Envelope): Promise<Envelope> {
-  await new Promise((res) => setTimeout(res, 400));
+// --- eSign simulation: record one recipient's signature ---
+export type RecordSignatureResult =
+  | { ok: true; envelope: Envelope }
+  | { ok: false; reason: "not_open" | "not_a_signer" | "out_of_order" };
+
+// Recipients sign in routing order. The envelope completes only once every
+// signer on it has completed; a single party never completes another's slot.
+export function recordSignature(env: Envelope, role: SignerRole): RecordSignatureResult {
+  const idx = env.signers.findIndex((s) => s.role === role);
+  if (idx === -1) return { ok: false, reason: "not_a_signer" };
+  if (env.signers[idx].status === "completed") return { ok: true, envelope: env };
+  if (env.status !== "sent") return { ok: false, reason: "not_open" };
+  if (env.signers.slice(0, idx).some((s) => s.status !== "completed")) {
+    return { ok: false, reason: "out_of_order" };
+  }
+
+  const now = new Date().toISOString();
+  const signers = env.signers.map((s, i) =>
+    i === idx ? { ...s, status: "completed" as const, signedAt: now } : s,
+  );
+  const allSigned = signers.every((s) => s.status === "completed");
   return {
-    ...env,
-    status: "completed",
-    completedAt: new Date().toISOString(),
+    ok: true,
+    envelope: allSigned
+      ? { ...env, signers, status: "completed", completedAt: now }
+      : { ...env, signers },
   };
+}
+
+export async function simulateSigningLatency(): Promise<void> {
+  await new Promise((res) => setTimeout(res, 400));
 }

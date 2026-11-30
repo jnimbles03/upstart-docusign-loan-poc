@@ -40,7 +40,13 @@ type Workspace = {
   documents: Doc[];
 };
 
-type EnvSigner = { name: string; email: string; role: string };
+type EnvSigner = {
+  name: string;
+  email: string;
+  role: string;
+  status?: "sent" | "completed";
+  signedAt?: string;
+};
 type Envelope = {
   envelopeId: string;
   name: string;
@@ -1001,6 +1007,9 @@ export default function StatusPage({
                                 {s.role}:
                               </span>{" "}
                               {s.name}
+                              <span className={s.status === "completed" ? "text-ds-green" : ""}>
+                                {s.status === "completed" ? " · signed" : " · waiting"}
+                              </span>
                             </p>
                           ))}
                         </td>

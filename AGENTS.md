@@ -33,7 +33,7 @@
 - `src/app/status/[caseId]/ops/page.tsx` — ops "behind the scenes" dashboard: Workflow Builder canvas (branch chips on the decision), decision internals, Workspaces ops section, agreements table, App Center tiles, Workflow Templates gallery
 - `src/app/sign/[caseId]/[envelopeId]/page.tsx` — eSign ceremony (adopt signature, required-field footer, success interstitial); iPhone user agents get a DocuSign Focused View variant (minimal chrome, single nav button, bottom-sheet adopt)
 - `src/app/api/apply/route.ts` — POST submit application
-- `src/app/api/case/[caseId]/route.ts` — GET case; POST sign an envelope
+- `src/app/api/case/[caseId]/route.ts` — GET case; POST record one signer on an envelope (`signerRole=Borrower|Lender`, default Borrower). Each signer has its own status; an envelope completes (and the loan closes) only once every signer, including the Lender countersignature, has completed
 - `src/app/api/case/[caseId]/accept/route.ts` — POST accept offer
 
 ## Replacing mocks with real APIs
