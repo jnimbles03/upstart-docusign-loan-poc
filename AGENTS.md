@@ -20,6 +20,7 @@
 - `src/lib/types.ts` — domain types (BorrowerInput, UpstartDecision, Envelope, LoanCase, …)
 - `src/lib/config/lender.ts` — lender credit policy, pricing caps, model/policy versions
 - `src/lib/config/templates.ts` — DocuSign template catalog (personal vs auto); 2 actions per loan: 1 eSign doc + 1 clickwrap disclosure (clickwrap must be accepted before signing — enforced in UI, API 409, and sign route)
+- `src/lib/config/disclosures.ts` — versioned clickwrap disclosure texts; the prepared clickwrap document is the exact text, the agree dialog renders that stored text, and completion stores `consentText` + `consentVersion` + `consentHash` (sha256) on the envelope or refuses with 409 if the stored text doesn't match its registered version
 - `src/lib/services/upstart.ts` — mock Upstart Credit Decision client
 - `src/lib/services/docusign.ts` — mock DocuSign doc prep / workspace / envelopes
 - `src/lib/services/orchestrator.ts` — ties the steps together

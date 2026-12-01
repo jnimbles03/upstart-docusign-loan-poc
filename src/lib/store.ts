@@ -13,16 +13,20 @@ if (!globalStore.__upstCases) {
 }
 const cases = globalStore.__upstCases;
 
+// Cases are copied in and out so a request acts only on the snapshot it read:
+// a concurrent save (or a caller mutating its own copy) cannot change a case
+// another request has already validated.
 export function saveCase(c: LoanCase): void {
-  cases.set(c.caseId, c);
+  cases.set(c.caseId, structuredClone(c));
 }
 
 export function getCase(caseId: string): LoanCase | undefined {
-  return cases.get(caseId);
+  const c = cases.get(caseId);
+  return c ? structuredClone(c) : undefined;
 }
 
 export function listCases(): LoanCase[] {
-  return Array.from(cases.values()).sort((a, b) =>
+  return Array.from(cases.values(), (c) => structuredClone(c)).sort((a, b) =>
     b.createdAt.localeCompare(a.createdAt),
   );
 }

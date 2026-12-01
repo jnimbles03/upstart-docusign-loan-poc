@@ -4,6 +4,7 @@
 // Each loan closes with exactly 2 borrower actions: one eSign document and
 // one DocuSign Click–style click-to-agree disclosure.
 
+import { ECONSENT_V1 } from "@/lib/config/disclosures";
 import type { DocuSignTemplate, LoanType } from "@/lib/types";
 
 export const TEMPLATES: DocuSignTemplate[] = [
@@ -23,6 +24,7 @@ export const TEMPLATES: DocuSignTemplate[] = [
     method: "clickwrap",
     description: "Click-to-agree electronic record and signature disclosure.",
     signers: ["Borrower"],
+    disclosureVersion: ECONSENT_V1.version,
   },
   // Auto loan set
   {
@@ -40,6 +42,7 @@ export const TEMPLATES: DocuSignTemplate[] = [
     method: "clickwrap",
     description: "Click-to-agree electronic record and signature disclosure.",
     signers: ["Borrower"],
+    disclosureVersion: ECONSENT_V1.version,
   },
 ];
 
