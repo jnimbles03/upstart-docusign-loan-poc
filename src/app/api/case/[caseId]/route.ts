@@ -1,6 +1,7 @@
 // GET /api/case/[caseId] — fetch the latest case state for the dashboard.
 // POST /api/case/[caseId]/sign?envelopeId=... — simulate eSignature completion.
 
+import { ConsentRecordError } from "@/lib/services/docusign";
 import { signOneEnvelope } from "@/lib/services/orchestrator";
 import { getCase, saveCase } from "@/lib/store";
 import { NextResponse } from "next/server";
@@ -36,7 +37,15 @@ export async function POST(
       { status: 409 },
     );
   }
-  const updated = await signOneEnvelope(c, envelopeId);
+  let updated;
+  try {
+    updated = await signOneEnvelope(c, envelopeId);
+  } catch (err) {
+    if (err instanceof ConsentRecordError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    throw err;
+  }
   saveCase(updated);
   return NextResponse.json(updated);
 }

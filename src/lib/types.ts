@@ -58,6 +58,7 @@ export type DocuSignTemplate = {
   method: EnvelopeMethod;
   description: string;
   signers: string[];
+  disclosureVersion?: string; // clickwrap only — see config/disclosures.ts
 };
 
 export type PreparedDocument = {
@@ -67,8 +68,10 @@ export type PreparedDocument = {
   format: "pdf";
   sizeBytes: number;
   generatedAt: string;
-  // mock rendered preview (plain text representation of generated doc)
+  // mock rendered preview (plain text representation of generated doc);
+  // for clickwrap documents this is the exact disclosure text shown to the borrower
   preview: string;
+  disclosureVersion?: string;
 };
 
 export type DocuSignWorkspace = {
@@ -97,6 +100,10 @@ export type Envelope = {
   sentAt: string;
   completedAt?: string;
   signingUrl: string; // mock eSign URL
+  // clickwrap acceptance record: the disclosure text agreed to, its version, and sha256 (hex)
+  consentText?: string;
+  consentVersion?: string;
+  consentHash?: string;
 };
 
 export type WorkflowStepStatus = "pending" | "running" | "complete" | "failed" | "skipped";

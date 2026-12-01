@@ -183,7 +183,8 @@ export async function signOneEnvelope(
   const envelopes: Envelope[] = [];
   for (const e of c.envelopes) {
     if (e.envelopeId === envelopeId && e.status === "sent") {
-      envelopes.push(await completeEnvelope(e));
+      const doc = c.workspace?.documents.find((d) => d.documentId === e.documentId);
+      envelopes.push(await completeEnvelope(e, doc));
     } else {
       envelopes.push(e);
     }

@@ -2,15 +2,25 @@
 // generation), Workspaces, and multi-envelope eSign emission. In production
 // these map to the DocuSign eSignature API + Workflow Builder API.
 
+import { createHash } from "node:crypto";
+import {
+  disclosureByVersion,
+  renderDisclosureText,
+} from "@/lib/config/disclosures";
 import { templateById, templatesForLoanType } from "@/lib/config/templates";
 import { uid } from "@/lib/store";
 import type {
   BorrowerInput,
+  DocuSignTemplate,
   DocuSignWorkspace,
   Envelope,
   PreparedDocument,
   UpstartDecision,
 } from "@/lib/types";
+
+// Raised when a clickwrap cannot be completed against a retained copy of the
+// exact disclosure text it presents.
+export class ConsentRecordError extends Error {}
 
 function fmtMoney(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -29,7 +39,10 @@ export async function prepareDocuments(
   const borrowerName = `${borrower.firstName} ${borrower.lastName}`;
 
   return templates.map((t) => {
-    const preview = renderPreview(t.name, borrower, decision);
+    const disclosure = t.method === "clickwrap" ? clickwrapDisclosure(t) : null;
+    const preview = disclosure
+      ? renderDisclosureText(disclosure)
+      : renderPreview(t.name, borrower, decision);
     return {
       documentId: uid("doc"),
       name: t.name,
@@ -38,8 +51,15 @@ export async function prepareDocuments(
       sizeBytes: Math.floor(40000 + Math.random() * 120000),
       generatedAt: new Date().toISOString(),
       preview,
+      ...(disclosure ? { disclosureVersion: disclosure.version } : {}),
     };
   });
+
+  function clickwrapDisclosure(t: DocuSignTemplate) {
+    const d = t.disclosureVersion ? disclosureByVersion(t.disclosureVersion) : undefined;
+    if (!d) throw new Error(`Clickwrap template ${t.templateId} has no registered disclosure.`);
+    return d;
+  }
 
   function renderPreview(
     name: string,
@@ -128,11 +148,45 @@ export async function createEnvelopes(
 }
 
 // --- eSign simulation: mark an envelope completed ---
-export async function completeEnvelope(env: Envelope): Promise<Envelope> {
-  await new Promise((res) => setTimeout(res, 400));
+// A clickwrap is only completed against its retained document, and only when
+// that document is byte-for-byte a registered disclosure version. The text,
+// version and sha256 are bound before the wait and stored on the envelope.
+export async function completeEnvelope(
+  env: Envelope,
+  doc: PreparedDocument | undefined,
+): Promise<Envelope> {
+  const clickwrap = env.method === "clickwrap";
+  const consent = clickwrap ? bindConsent(env, doc) : {};
+  // click-to-agree has no signing ceremony round-trip to simulate
+  await new Promise((res) => setTimeout(res, clickwrap ? 0 : 400));
   return {
     ...env,
+    ...consent,
     status: "completed",
     completedAt: new Date().toISOString(),
+  };
+}
+
+function bindConsent(
+  env: Envelope,
+  doc: PreparedDocument | undefined,
+): Pick<Envelope, "consentText" | "consentVersion" | "consentHash"> {
+  if (!doc || doc.documentId !== env.documentId) {
+    throw new ConsentRecordError("The disclosure for this agreement is not on file.");
+  }
+  const disclosure = doc.disclosureVersion
+    ? disclosureByVersion(doc.disclosureVersion)
+    : undefined;
+  if (!disclosure) {
+    throw new ConsentRecordError("The disclosure for this agreement has no registered version.");
+  }
+  const text = renderDisclosureText(disclosure);
+  if (doc.preview !== text) {
+    throw new ConsentRecordError("The disclosure on file does not match its registered version.");
+  }
+  return {
+    consentText: text,
+    consentVersion: disclosure.version,
+    consentHash: createHash("sha256").update(text, "utf8").digest("hex"),
   };
 }

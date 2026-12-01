@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  disclosureByVersion,
+  parseDisclosureText,
+} from "@/lib/config/disclosures";
 
 /* ------------------------------------------------------------------ types */
 
@@ -30,6 +34,7 @@ type Doc = {
   sizeBytes: number;
   generatedAt: string;
   preview: string;
+  disclosureVersion?: string;
 };
 
 type Workspace = {
@@ -273,6 +278,9 @@ export default function BorrowerStatusPage({
           (e) => e.status === "completed",
         ).length;
         pushToast(`“${env.name}” agreed to.`);
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        pushToast(data.error ?? `Could not record agreement to “${env.name}”.`);
       }
     } finally {
       setAgreeing(false);
@@ -902,6 +910,7 @@ export default function BorrowerStatusPage({
       {agreeEnv && (
         <ClickAgreeModal
           env={agreeEnv}
+          doc={c.workspace?.documents.find((d) => d.documentId === agreeEnv.documentId)}
           busy={agreeing}
           onAgree={() => agreeTo(agreeEnv)}
           onClose={() => setAgreeEnv(null)}
@@ -1042,43 +1051,26 @@ function TaskRow({
 
 /* ------------------------------------------- click-to-agree (Click) */
 
-const CLICK_TERMS: { heading?: string; body: string }[] = [
-  {
-    body: "Please read this Electronic Disclosures and E-Consent Agreement (“Agreement”) carefully before proceeding. It governs the electronic delivery of disclosures, notices, and records related to your loan from Springfield Community Bank (“we”, “us”, or “our”).",
-  },
-  {
-    heading: "Consent to Electronic Records",
-    body: "By agreeing, you consent to receive all communications, agreements, disclosures, and records relating to your loan in electronic form, including the loan agreement, Truth-in-Lending disclosures, and any adverse action notices. You agree that electronic delivery satisfies any legal requirement that such communications be in writing.",
-  },
-  {
-    heading: "Consent to Electronic Signatures",
-    body: "You agree that your electronic signature — whether applied by clicking an acceptance button or by an adopted signature — is the legal equivalent of your handwritten signature and is binding on all documents executed through this service.",
-  },
-  {
-    heading: "Hardware and Software Requirements",
-    body: "To access and retain electronic records you need a device with internet access, a current web browser, and a valid email address. You may request paper copies of any record at no charge by contacting Springfield Community Bank.",
-  },
-  {
-    heading: "Withdrawing Consent",
-    body: "You may withdraw your consent to electronic records at any time by contacting us. Withdrawing consent will not affect the legal validity of any documents signed or agreed to before the withdrawal.",
-  },
-  {
-    heading: "Links to Other Web Sites",
-    body: "The service may contain links to third-party web sites or services that are not owned or controlled by Springfield Community Bank. We have no control over, and assume no responsibility for, the content or practices of any third-party sites or services.",
-  },
-];
-
+// Renders the retained clickwrap document itself, so the borrower agrees to
+// exactly the text the server stores with the acceptance.
 function ClickAgreeModal({
   env,
+  doc,
   busy,
   onAgree,
   onClose,
 }: {
   env: Envelope;
+  doc: Doc | undefined;
   busy: boolean;
   onAgree: () => void;
   onClose: () => void;
 }) {
+  const disclosure = doc?.disclosureVersion
+    ? disclosureByVersion(doc.disclosureVersion)
+    : undefined;
+  const sections = doc && disclosure ? parseDisclosureText(doc.preview) : [];
+  const available = sections.length > 0;
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4 animate-fade-in"
@@ -1098,21 +1090,38 @@ function ClickAgreeModal({
           <p className="text-sm font-bold tracking-wide text-[#DC2C34]">
             DEMONSTRATION PURPOSES ONLY
           </p>
-          <p className="mt-4 text-xs text-gray-500">
-            Last updated: {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
-          </p>
-          {CLICK_TERMS.map((s, i) => (
-            <div key={i} className="mt-4">
-              {s.heading && (
-                <p className="text-sm font-bold text-gray-800 underline underline-offset-2">
-                  {s.heading}
+          {disclosure && (
+            <p className="mt-4 text-xs text-gray-500">
+              Last updated:{" "}
+              {new Date(`${disclosure.effectiveDate}T00:00:00Z`).toLocaleDateString("en-US", {
+                month: "long",
+                day: "numeric",
+                year: "numeric",
+                timeZone: "UTC",
+              })}{" "}
+              · Version {disclosure.version}
+            </p>
+          )}
+          {available ? (
+            sections.map((s, i) => (
+              <div key={i} className="mt-4">
+                {"\n"}
+                {s.heading && (
+                  <p className="text-sm font-bold text-gray-800 underline underline-offset-2">
+                    {s.heading}
+                  </p>
+                )}
+                {s.heading && "\n"}
+                <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-gray-700">
+                  {s.body}
                 </p>
-              )}
-              <p className="mt-1.5 text-[13px] leading-relaxed text-gray-700">
-                {s.body}
-              </p>
-            </div>
-          ))}
+              </div>
+            ))
+          ) : (
+            <p className="mt-4 text-sm font-medium text-red-600">
+              This disclosure is not available. Please contact Springfield Community Bank.
+            </p>
+          )}
         </div>
 
         {/* agree footer */}
@@ -1129,7 +1138,7 @@ function ClickAgreeModal({
           </p>
           <button
             onClick={onAgree}
-            disabled={busy}
+            disabled={busy || !available}
             className="btn mt-3 bg-ds-blue px-7 py-2 text-xs font-bold tracking-wide text-white shadow-sm hover:brightness-110"
           >
             {busy ? "RECORDING…" : "AGREE"}
