@@ -420,9 +420,11 @@ export default function StatusPage({
   const allDone = c.envelopes.length > 0 && completedEnvs === c.envelopes.length;
   const live = c.envelopes.length > 0 && !allDone;
 
-  const overall = d?.status === "declined"
+  const overall = !d
+    ? { label: "Identity Pending", cls: "bg-amber-100 text-amber-700" }
+    : d.status === "declined"
     ? { label: "Declined", cls: "bg-red-100 text-red-700" }
-    : d?.status === "manual_review"
+    : d.status === "manual_review"
       ? { label: "In Review", cls: "bg-amber-100 text-amber-700" }
       : allDone
         ? { label: "Completed", cls: "bg-ds-greenSoft text-ds-green" }

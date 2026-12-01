@@ -82,6 +82,7 @@ type Case = {
     vehicleMileage?: number;
     vin?: string;
   };
+  identityVerification: { status: "passed" | "failed" | "pending" } | null;
   decision: Decision | null;
   offerAccepted: boolean | null;
   workspace: Workspace | null;
@@ -324,6 +325,35 @@ export default function BorrowerStatusPage({
         </header>
 
         <main className="mx-auto max-w-3xl px-6 py-10">
+          {!d && (
+            <section className="card p-6 animate-fade-up">
+              <span
+                className={`ds-pill ${
+                  c.identityVerification?.status === "failed"
+                    ? "bg-red-100 text-red-700"
+                    : "bg-amber-100 text-amber-700"
+                }`}
+              >
+                {c.identityVerification?.status === "failed"
+                  ? "Identity not verified"
+                  : "Identity check pending"}
+              </span>
+              <h1 className="mt-3 text-xl font-bold text-gray-900">
+                {c.identityVerification?.status === "failed"
+                  ? "We couldn't verify your identity"
+                  : "We still need to verify your identity"}
+              </h1>
+              <p className="mt-1 text-sm leading-relaxed text-gray-600">
+                Your application is saved. We&apos;ll review it for a loan
+                offer once Docusign ID Verification confirms your identity.
+                We&apos;ll follow up at {b.email}.
+              </p>
+              <button className="btn-ghost mt-6" onClick={() => router.push("/portal")}>
+                Back to portal
+              </button>
+            </section>
+          )}
+
           {d?.status === "approved" && (
             <>
               <UpstartOffer
