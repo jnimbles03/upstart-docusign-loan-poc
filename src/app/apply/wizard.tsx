@@ -8,6 +8,7 @@ import type { LoanType } from "@/lib/types";
 
 type LoanCaseResponse = {
   caseId: string;
+  identityVerification: { status: "passed" | "failed" | "pending" } | null;
   decision: {
     status: "approved" | "declined" | "manual_review";
   } | null;
@@ -59,7 +60,7 @@ function estimatePayment(amount: number) {
 }
 
 const CHECK_STAGES = [
-  "Identity verified — Docusign IDV",
+  "Identity check — Docusign IDV",
   "Application sent via secure API",
   "Credit decisioning — 2,500+ variables",
   "Returning risk-based pricing & terms",
@@ -412,7 +413,8 @@ export default function ApplyWizard({ initialType }: { initialType: LoanType }) 
     // Timeline: IDV phase (~7.2s), then the underwriting brain phase.
     const IDV_MS = 7200;
     const STAGE_MS = 3600;
-    setTimeout(() => setPhase("decision"), IDV_MS);
+    const startedAt = Date.now();
+    const phaseTimer = setTimeout(() => setPhase("decision"), IDV_MS);
     const timers = CHECK_STAGES.map((_, i) =>
       setTimeout(() => setStage(i + 1), IDV_MS + STAGE_MS * i),
     );
@@ -427,6 +429,18 @@ export default function ApplyWizard({ initialType }: { initialType: LoanType }) 
       resultRef.current = res.ok
         ? { caseId: data.caseId }
         : { error: data.error ?? "Submission failed." };
+      // No underwriting runs until the server holds a DocuSign IDV pass, so
+      // skip the underwriting animation and show the case's pending state.
+      if (res.ok && data.identityVerification?.status !== "passed") {
+        clearTimeout(phaseTimer);
+        timers.forEach(clearTimeout);
+        const caseId = data.caseId;
+        setTimeout(
+          () => router.push(`/status/${caseId}`),
+          Math.max(0, IDV_MS - (Date.now() - startedAt)),
+        );
+        return;
+      }
     } catch {
       resultRef.current = { error: "Network error submitting application." };
     }
@@ -698,15 +712,15 @@ export default function ApplyWizard({ initialType }: { initialType: LoanType }) 
 }
 
 /* ------------------------------------- Docusign ID Verification (IDV) */
-// Simulates the jump-to-mobile flow: SMS link → license scan → selfie
-// liveness → verification report, then hands off to underwriting.
+// Simulates the jump-to-mobile capture flow: SMS link → license scan → selfie.
+// Display only: whether identity passed comes from the server's DocuSign IDV
+// result on the case, never from this timer.
 
 const IDV_REPORT: { label: string; doneAt: number }[] = [
-  { label: "Document authenticity", doneAt: 2 },
-  { label: "Age validation", doneAt: 2 },
-  { label: "Spoofing detection", doneAt: 3 },
-  { label: "Liveness detected", doneAt: 3 },
-  { label: "Face match", doneAt: 3 },
+  { label: "Verification link sent", doneAt: 1 },
+  { label: "Driver's license captured", doneAt: 2 },
+  { label: "Selfie captured", doneAt: 3 },
+  { label: "Submitted to Docusign for review", doneAt: 3 },
 ];
 
 function IdvPanel() {
@@ -809,7 +823,7 @@ function IdvPanel() {
                 </span>
               </span>
               <p className="mt-2 text-[11px] font-bold text-gray-800">
-                Identity verified
+                Submitted for verification
               </p>
             </div>
           )}

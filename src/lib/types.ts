@@ -99,6 +99,19 @@ export type Envelope = {
   signingUrl: string; // mock eSign URL
 };
 
+export type IdentityVerificationStatus = "passed" | "failed" | "pending";
+
+// Result reported by DocuSign ID Verification for one case. Only a provider
+// result with status "passed" and a provider referenceId counts as verified.
+export type IdentityVerification = {
+  provider: "docusign_idv";
+  caseId: string;
+  referenceId: string | null; // provider's verification id
+  status: IdentityVerificationStatus;
+  checkedAt: string; // ISO
+  detail?: string;
+};
+
 export type WorkflowStepStatus = "pending" | "running" | "complete" | "failed" | "skipped";
 
 export type WorkflowStep = {
@@ -115,6 +128,7 @@ export type LoanCase = {
   caseId: string;
   createdAt: string;
   borrower: BorrowerInput;
+  identityVerification: IdentityVerification | null;
   decision: UpstartDecision | null;
   offerAccepted: boolean | null;
   workspace: DocuSignWorkspace | null;

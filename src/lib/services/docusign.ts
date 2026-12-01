@@ -8,12 +8,31 @@ import type {
   BorrowerInput,
   DocuSignWorkspace,
   Envelope,
+  IdentityVerification,
   PreparedDocument,
   UpstartDecision,
 } from "@/lib/types";
 
 function fmtMoney(n: number): string {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+// --- ID Verification: fetch the provider's result for this case's applicant ---
+// The POC has no DocuSign ID Verification integration, so no provider result
+// exists and this reports "pending". Never synthesize a "passed" result here:
+// the orchestrator only underwrites on a provider pass.
+export async function getIdentityVerification(
+  caseId: string,
+  _borrower: BorrowerInput,
+): Promise<IdentityVerification> {
+  return {
+    provider: "docusign_idv",
+    caseId,
+    referenceId: null,
+    status: "pending",
+    checkedAt: new Date().toISOString(),
+    detail: "No DocuSign ID Verification result on file.",
+  };
 }
 
 // --- Document Prep: pick templates for the loan type, then "generate" docs ---
