@@ -1,4 +1,5 @@
 // Orchestrator: runs the full on-demand underwrite flow the POC demonstrates.
+// Step 0: DocuSign ID Verification — must report a pass, else stop here
 // Step 1: Upstart Credit Decision
 // Step 2: (declined) issue adverse action notice; skip the rest
 //         (approved) borrower accepts offer
@@ -10,6 +11,7 @@ import {
   completeEnvelope,
   createEnvelopes,
   createWorkspace,
+  getIdentityVerification,
   prepareDocuments,
 } from "@/lib/services/docusign";
 import { getCreditDecision } from "@/lib/services/upstart";
@@ -59,6 +61,7 @@ export function newCase(borrower: BorrowerInput): LoanCase {
     caseId: uid("case"),
     createdAt: new Date().toISOString(),
     borrower,
+    identityVerification: null,
     decision: null,
     offerAccepted: null,
     workspace: null,
@@ -67,16 +70,50 @@ export function newCase(borrower: BorrowerInput): LoanCase {
   };
 }
 
+export function isIdentityVerified(c: LoanCase): boolean {
+  const idv = c.identityVerification;
+  return Boolean(
+    idv &&
+      idv.provider === "docusign_idv" &&
+      idv.caseId === c.caseId &&
+      idv.status === "passed" &&
+      idv.referenceId,
+  );
+}
+
 // Run steps 1-5 up to the point requiring borrower action (offer acceptance).
+// Underwriting only runs once DocuSign ID Verification reports a pass for this case.
 export async function runDecision(c: LoanCase): Promise<LoanCase> {
-  // DocuSign ID Verification happens before underwriting in the apply flow.
+  const idv = await getIdentityVerification(c.caseId, c.borrower);
+  c = { ...c, identityVerification: idv };
+
+  if (!isIdentityVerified(c)) {
+    const failed = idv.status === "failed";
+    c = {
+      ...c,
+      steps: mark(
+        c.steps,
+        "idv",
+        failed ? "failed" : "pending",
+        failed
+          ? `Not verified by DocuSign ID Verification${idv.referenceId ? ` (${idv.referenceId})` : ""}.`
+          : "Awaiting DocuSign ID Verification result.",
+      ),
+    };
+    c = {
+      ...c,
+      steps: mark(c.steps, "decision", "pending", "Held until identity is verified."),
+    };
+    return c;
+  }
+
   c = {
     ...c,
     steps: mark(
       c.steps,
       "idv",
       "complete",
-      "Passed — doc authenticity + liveness + face match.",
+      `Verified by DocuSign ID Verification (${idv.referenceId}).`,
     ),
   };
   c = { ...c, steps: mark(c.steps, "decision", "running") };
@@ -131,6 +168,7 @@ export async function runDecision(c: LoanCase): Promise<LoanCase> {
 
 // After borrower accepts an approved offer, run docs → workspace → envelopes.
 export async function runClose(c: LoanCase): Promise<LoanCase> {
+  if (!isIdentityVerified(c)) return c;
   if (!c.decision || c.decision.status !== "approved") return c;
   const decision = c.decision;
   c = { ...c, offerAccepted: true, steps: mark(c.steps, "offer", "complete", "Accepted.") };

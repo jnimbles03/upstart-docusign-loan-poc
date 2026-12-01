@@ -1,5 +1,6 @@
-// POST /api/apply — submit borrower webform, run the Upstart decision step,
-// return the new case (with decision or decline/manual_review outcome).
+// POST /api/apply — submit borrower webform, check DocuSign ID Verification,
+// run the Upstart decision step only if identity passed, and return the new
+// case (decision, decline/manual_review, or held pending identity).
 
 import { runDecision, newCase } from "@/lib/services/orchestrator";
 import { saveCase } from "@/lib/store";
